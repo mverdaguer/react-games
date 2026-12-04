@@ -21,6 +21,7 @@ import {
   saveSettings,
   type Best,
 } from "@/games/arkanoid/storage"
+import { isActivationTarget, isFieldTarget, newSeed, useGameLoop } from "@/games/shared/game-loop"
 import { pastTickLimit, recordInput, type RecordedRun } from "@/games/shared/leaderboard"
 import type { LogEntry } from "@/games/shared/replay"
 
@@ -30,10 +31,6 @@ const MAX_STEPS = 3
 export type MoveDir = "left" | "right"
 
 const IDLE_INPUT: Input = { left: false, right: false, fire: false }
-
-function newSeed() {
-  return Math.floor(Math.random() * 2 ** 32)
-}
 
 type RunLog = {
   seed: number
@@ -45,20 +42,6 @@ type RunLog = {
 }
 
 const COUNTED = new Set<Game["status"]>(["playing", "dying", "cleared"])
-
-function isFieldTarget(target: EventTarget | null) {
-  return (
-    target instanceof HTMLElement &&
-    (target.tagName === "INPUT" ||
-      target.tagName === "TEXTAREA" ||
-      target.tagName === "SELECT" ||
-      target.isContentEditable)
-  )
-}
-
-function isActivationTarget(target: EventTarget | null) {
-  return target instanceof HTMLElement && target.closest("button, a, [role=button]") !== null
-}
 
 function isKeyboardActivation(target: EventTarget | null, fromKeyboard: boolean) {
   return (
@@ -303,12 +286,12 @@ export function useArkanoidGame() {
     commit(next)
   })
 
-  const onAutoPause = useEffectEvent(() => {
+  function onAutoPause() {
     releaseInput()
     commit(pause(gameRef.current))
-  })
+  }
 
-  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+  function onKeyDown(event: KeyboardEvent) {
     if (event.key === "Tab") keyboardFocusRef.current = true
     if (event.defaultPrevented) return
     if (event.altKey || event.ctrlKey || event.metaKey) return
@@ -352,9 +335,9 @@ export function useArkanoidGame() {
       if (status === "playing") commit(pause(gameRef.current))
       else if (status === "paused") commit(start(gameRef.current))
     }
-  })
+  }
 
-  const onKeyUp = useEffectEvent((event: KeyboardEvent) => {
+  function onKeyUp(event: KeyboardEvent) {
     if (event.altKey || event.ctrlKey || event.metaKey) return
     if (isFieldTarget(event.target)) return
     const dir = moveDirFromKey(event.key)
@@ -367,7 +350,7 @@ export function useArkanoidGame() {
       event.preventDefault()
       holdFire(false)
     }
-  })
+  }
 
   useEffect(() => {
     let frame = 0
@@ -379,33 +362,21 @@ export function useArkanoidGame() {
     return () => window.cancelAnimationFrame(frame)
   }, [])
 
-  useEffect(() => {
-    function onBlur() {
-      onAutoPause()
-    }
-    function onVisibility() {
-      if (document.hidden) onAutoPause()
-    }
-    window.addEventListener("blur", onBlur)
-    document.addEventListener("visibilitychange", onVisibility)
-    return () => {
-      window.removeEventListener("blur", onBlur)
-      document.removeEventListener("visibilitychange", onVisibility)
-    }
-  }, [])
+  useGameLoop({
+    playing: false,
+    interval: 0,
+    onTick() {},
+    onAutoPause,
+    onKeyDown,
+    onKeyUp,
+  })
 
   useEffect(() => {
     function onPointerDown() {
       keyboardFocusRef.current = false
     }
-    window.addEventListener("keydown", onKeyDown)
-    window.addEventListener("keyup", onKeyUp)
     window.addEventListener("pointerdown", onPointerDown, true)
-    return () => {
-      window.removeEventListener("keydown", onKeyDown)
-      window.removeEventListener("keyup", onKeyUp)
-      window.removeEventListener("pointerdown", onPointerDown, true)
-    }
+    return () => window.removeEventListener("pointerdown", onPointerDown, true)
   }, [])
 
   return {

@@ -1,5 +1,6 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
+import { isActivationTarget, isFieldTarget, newSeed, useGameLoop } from "@/games/shared/game-loop"
 import { pastTickLimit, recordInput, TETRIS_ACTIONS, type RecordedRun } from "@/games/shared/leaderboard"
 import type { LogEntry } from "@/games/shared/replay"
 import {
@@ -35,10 +36,6 @@ type RepeatSlot = {
   generation: number
 }
 
-function newSeed() {
-  return Math.floor(Math.random() * 2 ** 32)
-}
-
 type RunLog = {
   level: StartLevel
   seed: number
@@ -67,20 +64,6 @@ function actionCode(action: Action): number {
 
 function isStartLevel(level: number): level is StartLevel {
   return Number.isInteger(level) && level >= 0 && level <= 9
-}
-
-function isFieldTarget(target: EventTarget | null) {
-  return (
-    target instanceof HTMLElement &&
-    (target.tagName === "INPUT" ||
-      target.tagName === "TEXTAREA" ||
-      target.tagName === "SELECT" ||
-      target.isContentEditable)
-  )
-}
-
-function isActivationTarget(target: EventTarget | null) {
-  return target instanceof HTMLElement && target.closest("button, a, [role=button]") !== null
 }
 
 function isPrimaryKey(key: string) {
@@ -354,7 +337,7 @@ export function useTetrisGame() {
     setSettings(next)
   }
 
-  const onTick = useEffectEvent(() => {
+  function onTick() {
     const current = gameRef.current
     if (current.status === "playing") {
       const run = runRef.current
@@ -364,14 +347,14 @@ export function useTetrisGame() {
       }
     }
     commit(tick(current))
-  })
+  }
 
-  const onAutoPause = useEffectEvent(() => {
+  function onAutoPause() {
     releaseHolds()
     commit(pause(gameRef.current))
-  })
+  }
 
-  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+  function onKeyDown(event: KeyboardEvent) {
     if (event.defaultPrevented) return
     if (event.altKey || event.ctrlKey || event.metaKey) return
     if (isFieldTarget(event.target)) return
@@ -405,9 +388,9 @@ export function useTetrisGame() {
       if (event.repeat) return
       pauseGame()
     }
-  })
+  }
 
-  const onKeyUp = useEffectEvent((event: KeyboardEvent) => {
+  function onKeyUp(event: KeyboardEvent) {
     if (event.defaultPrevented) return
     if (event.altKey || event.ctrlKey || event.metaKey) return
     if (isFieldTarget(event.target)) return
@@ -416,42 +399,28 @@ export function useTetrisGame() {
     if (!hold) return
     event.preventDefault()
     holdEnd(hold)
+  }
+
+  const playing = game.status === "playing"
+  const gravity = useMemo(
+    () => (playing ? installedGravity(game.level) : null),
+    [playing, game.level],
+  )
+
+  useEffect(() => {
+    if (!gravity?.custom) return
+    const active = runRef.current
+    if (active) active.customSpeed = true
+  }, [gravity])
+
+  useGameLoop({
+    playing,
+    interval: gravity?.ms ?? 0,
+    onTick,
+    onAutoPause,
+    onKeyDown,
+    onKeyUp,
   })
-
-  useEffect(() => {
-    if (game.status !== "playing") return
-    const gravity = installedGravity(game.level)
-    if (gravity.custom) {
-      const active = runRef.current
-      if (active) active.customSpeed = true
-    }
-    const id = window.setInterval(onTick, gravity.ms)
-    return () => window.clearInterval(id)
-  }, [game.status, game.level])
-
-  useEffect(() => {
-    function onBlur() {
-      onAutoPause()
-    }
-    function onVisibility() {
-      if (document.hidden) onAutoPause()
-    }
-    window.addEventListener("blur", onBlur)
-    document.addEventListener("visibilitychange", onVisibility)
-    return () => {
-      window.removeEventListener("blur", onBlur)
-      document.removeEventListener("visibilitychange", onVisibility)
-    }
-  }, [])
-
-  useEffect(() => {
-    window.addEventListener("keydown", onKeyDown)
-    window.addEventListener("keyup", onKeyUp)
-    return () => {
-      window.removeEventListener("keydown", onKeyDown)
-      window.removeEventListener("keyup", onKeyUp)
-    }
-  }, [])
 
   useEffect(() => {
     const horizontal = horizontalRef.current
