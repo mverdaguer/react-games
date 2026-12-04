@@ -137,6 +137,33 @@ test("submits the run and keeps checking until it is saved", async () => {
   expect(calls.filter((call) => call === "continue")).toHaveLength(2)
 })
 
+test("shows the submitted name while the scores reload", async () => {
+  let listed = false
+  stub((request) => {
+    const url = new URL(request.url)
+    if (request.method === "POST" && url.pathname === "/api/runs") {
+      return json({ status: "running", id: "run-1" }, 202)
+    }
+    if (request.method === "POST" && url.pathname === "/api/runs/run-1/continue") {
+      return json({ status: "saved", rank: 1, score: 12 }, 201)
+    }
+    if (!listed) {
+      listed = true
+      return json({ scores: [{ id: 2, name: "Bea", score: 4, level: 1 }] })
+    }
+    return new Promise(() => {})
+  })
+
+  const screen = await render(<Leaderboard game="snake" run={run} />)
+  await expect.element(screen.getByText("1. Bea")).toBeVisible()
+  await userEvent.fill(screen.getByRole("textbox", { name: "Initials" }), "Ada")
+  await screen.getByRole("button", { name: "Submit" }).click()
+  await expect.element(screen.getByText("Saved at rank 1.")).toBeVisible()
+  await expect.element(screen.getByText("1. ADA")).toBeVisible()
+  await expect.element(screen.getByText("12 · Level 4")).toBeVisible()
+  await expect.element(screen.getByText("2. Bea")).toBeVisible()
+})
+
 test("keeps the loaded scores when a submission cannot be checked", async () => {
   stub((request) => {
     if (request.method === "POST") return json({ error: "body" }, 400)
