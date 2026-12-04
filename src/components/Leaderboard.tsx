@@ -1,4 +1,4 @@
-import { Suspense, use, useOptimistic, useState, useTransition, type FormEvent } from "react"
+import { Suspense, use, useEffect, useOptimistic, useState, useTransition, type FormEvent } from "react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import {
+  BOARD_SIZE,
   checkName,
   levelLabel,
   qualifies,
@@ -21,7 +22,13 @@ import { fetchScores, submitRun, type BoardResult, type ScoreRow } from "@/lib/l
 
 const NAME_LENGTH = 3
 const FORMAT_HINT = "Use 3 letters."
-const OPTIMISTIC_ROW_ID = -1
+
+let nextSavedRowId = 0
+
+function nextSavedId(): number {
+  nextSavedRowId -= 1
+  return nextSavedRowId
+}
 
 type ScoreRequest = {
   game: GameId
@@ -32,6 +39,7 @@ type ScoreRequest = {
 type Notice = { key: string; text: string }
 
 type SavedScore = {
+  id: number
   key: string
   name: string
   level: number
@@ -44,20 +52,21 @@ type BoardView = {
   notice: Notice | null
 }
 
-function scoreRequest(game: GameId, retry: number): ScoreRequest {
-  return { game, retry, promise: fetchScores(game) }
+function LoadingScores() {
+  return <p className="text-sm text-muted-foreground">Loading scores…</p>
 }
 
 function insertSaved(scores: readonly ScoreRow[], saved: SavedScore): ScoreRow[] {
+  if (scores.some((row) => row.id === saved.id)) return scores.slice(0, BOARD_SIZE)
   const at = Math.min(Math.max(saved.rank, 1), scores.length + 1) - 1
   const next = scores.slice()
   next.splice(at, 0, {
-    id: OPTIMISTIC_ROW_ID,
+    id: saved.id,
     name: saved.name,
     score: saved.score,
     level: saved.level,
   })
-  return next
+  return next.slice(0, BOARD_SIZE)
 }
 
 function withSaved(current: BoardView, saved: SavedScore): BoardView {
@@ -69,12 +78,26 @@ function withSaved(current: BoardView, saved: SavedScore): BoardView {
 }
 
 export function Leaderboard({ game, run }: { game: GameId; run: RecordedRun | null }) {
-  const [request, setRequest] = useState(() => scoreRequest(game, 0))
-  const current = request.game === game ? request : scoreRequest(game, 0)
-  if (current !== request) setRequest(current)
+  const [retry, setRetry] = useState(0)
+  const [request, setRequest] = useState<ScoreRequest | null>(null)
+  const current = request !== null && request.game === game && request.retry === retry ? request : null
 
-  function retry() {
-    setRequest((previous) => scoreRequest(previous.game, previous.retry + 1))
+  useEffect(() => {
+    let active = true
+    const promise = fetchScores(game).then((result) => {
+      if (active) return result
+      return new Promise<BoardResult>(() => {})
+    })
+    queueMicrotask(() => {
+      if (active) setRequest({ game, retry, promise })
+    })
+    return () => {
+      active = false
+    }
+  }, [game, retry])
+
+  function retryScores() {
+    setRetry((count) => count + 1)
   }
 
   return (
@@ -82,14 +105,18 @@ export function Leaderboard({ game, run }: { game: GameId; run: RecordedRun | nu
       <h2 id="top-scores-heading" className="font-heading text-base font-medium">
         Top scores
       </h2>
-      <Suspense fallback={<p className="text-sm text-muted-foreground">Loading scores…</p>}>
-        <ScoreBoard
-          key={`${current.game}:${current.retry}`}
-          promise={current.promise}
-          game={game}
-          run={run}
-          onRetry={retry}
-        />
+      <Suspense fallback={<LoadingScores />}>
+        {current ? (
+          <ScoreBoard
+            key={`${current.game}:${current.retry}`}
+            promise={current.promise}
+            game={game}
+            run={run}
+            onRetry={retryScores}
+          />
+        ) : (
+          <LoadingScores />
+        )}
       </Suspense>
       {run?.unranked === "custom-speed" ? (
         <p className="text-sm">Scores from a custom fall speed are not submitted.</p>
@@ -141,7 +168,14 @@ function ScoreBoard({
       try {
         const submitted = await submitRun(submittedRun, name)
         if (submitted.status === "saved") {
-          const saved = { key, name, level, score: submitted.score, rank: submitted.rank }
+          const saved = {
+            id: nextSavedId(),
+            key,
+            name,
+            level,
+            score: submitted.score,
+            rank: submitted.rank,
+          }
           addSaved(saved)
           setNotice({ key, text: `Saved at rank ${submitted.rank}.` })
           const loadedScores = await fetchScores(game)
