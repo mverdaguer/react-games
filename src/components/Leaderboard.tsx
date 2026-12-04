@@ -151,7 +151,10 @@ function ScoreBoard({
   const shown = view.notice?.key === runKey ? view.notice.text : null
   const failed = failure?.key === runKey ? failure.text : null
   const places = Boolean(
-    run && run.unranked === null && board.status === "ok" && qualifies(run.score, board.scores),
+    run &&
+      run.unranked === null &&
+      view.board.status === "ok" &&
+      qualifies(run.score, view.board.scores),
   )
   const checking = pending && submittingKey === runKey
   const ask = Boolean(run && places && !shown)

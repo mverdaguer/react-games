@@ -193,6 +193,45 @@ test("drops the tenth score while a full board reloads", async () => {
   expect(screen.getByText("11. R10").elements()).toHaveLength(0)
 })
 
+test("does not ask to save a run that loses to the score on screen", async () => {
+  let saving = false
+  const scores = Array.from({ length: 9 }, (_, index) => ({
+    id: index + 1,
+    name: `R${index + 1}`,
+    score: 100 - index,
+    level: 1,
+  }))
+  stub((request) => {
+    const url = new URL(request.url)
+    if (request.method === "POST" && url.pathname === "/api/runs") {
+      saving = true
+      return json({ status: "running", id: "run-1" }, 202)
+    }
+    if (request.method === "POST" && url.pathname === "/api/runs/run-1/continue") {
+      return json({ status: "saved", rank: 1, score: 200 }, 201)
+    }
+    if (!saving) return json({ scores })
+    return new Promise(() => {})
+  })
+
+  let nextRun = () => {}
+  function Board() {
+    const [current, setCurrent] = useState({ ...run, score: 200 })
+    nextRun = () => setCurrent({ ...run, seed: 2, score: 1 })
+    return <Leaderboard game="snake" run={current} />
+  }
+
+  const screen = await render(<Board />)
+  await expect.element(screen.getByText("9. R9")).toBeVisible()
+  await userEvent.fill(screen.getByRole("textbox", { name: "Initials" }), "Ada")
+  await screen.getByRole("button", { name: "Submit" }).click()
+  await expect.element(screen.getByText("1. ADA")).toBeVisible()
+  await expect.element(screen.getByText("10. R9")).toBeVisible()
+  nextRun()
+  await expect.poll(() => screen.getByText("Saved at rank 1.").elements().length).toBe(0)
+  expect(screen.getByRole("textbox", { name: "Initials" }).elements()).toHaveLength(0)
+})
+
 test("keeps both saved rows when a later refresh also fails", async () => {
   let saving = false
   let continued = 0
