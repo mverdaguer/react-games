@@ -137,6 +137,170 @@ test("submits the run and keeps checking until it is saved", async () => {
   expect(calls.filter((call) => call === "continue")).toHaveLength(2)
 })
 
+test("shows the submitted name while the scores reload", async () => {
+  let saving = false
+  stub((request) => {
+    const url = new URL(request.url)
+    if (request.method === "POST" && url.pathname === "/api/runs") {
+      saving = true
+      return json({ status: "running", id: "run-1" }, 202)
+    }
+    if (request.method === "POST" && url.pathname === "/api/runs/run-1/continue") {
+      return json({ status: "saved", rank: 1, score: 12 }, 201)
+    }
+    if (!saving) return json({ scores: [{ id: 2, name: "Bea", score: 4, level: 1 }] })
+    return new Promise(() => {})
+  })
+
+  const screen = await render(<Leaderboard game="snake" run={run} />)
+  await expect.element(screen.getByText("1. Bea")).toBeVisible()
+  await userEvent.fill(screen.getByRole("textbox", { name: "Initials" }), "Ada")
+  await screen.getByRole("button", { name: "Submit" }).click()
+  await expect.element(screen.getByText("Saved at rank 1.")).toBeVisible()
+  await expect.element(screen.getByText("1. ADA")).toBeVisible()
+  await expect.element(screen.getByText("12 · Level 4")).toBeVisible()
+  await expect.element(screen.getByText("2. Bea")).toBeVisible()
+})
+
+test("drops the tenth score while a full board reloads", async () => {
+  let saving = false
+  const scores = Array.from({ length: 10 }, (_, index) => ({
+    id: index + 1,
+    name: `R${index + 1}`,
+    score: 100 - index,
+    level: 1,
+  }))
+  stub((request) => {
+    const url = new URL(request.url)
+    if (request.method === "POST" && url.pathname === "/api/runs") {
+      saving = true
+      return json({ status: "running", id: "run-1" }, 202)
+    }
+    if (request.method === "POST" && url.pathname === "/api/runs/run-1/continue") {
+      return json({ status: "saved", rank: 1, score: 200 }, 201)
+    }
+    if (!saving) return json({ scores })
+    return new Promise(() => {})
+  })
+
+  const screen = await render(<Leaderboard game="snake" run={{ ...run, score: 200 }} />)
+  await expect.element(screen.getByText("10. R10")).toBeVisible()
+  await userEvent.fill(screen.getByRole("textbox", { name: "Initials" }), "Ada")
+  await screen.getByRole("button", { name: "Submit" }).click()
+  await expect.element(screen.getByText("1. ADA")).toBeVisible()
+  await expect.element(screen.getByText("10. R9")).toBeVisible()
+  expect(screen.getByRole("listitem").elements()).toHaveLength(10)
+  expect(screen.getByText("11. R10").elements()).toHaveLength(0)
+})
+
+test("does not ask to save a run that loses to the score on screen", async () => {
+  let saving = false
+  const scores = Array.from({ length: 9 }, (_, index) => ({
+    id: index + 1,
+    name: `R${index + 1}`,
+    score: 100 - index,
+    level: 1,
+  }))
+  stub((request) => {
+    const url = new URL(request.url)
+    if (request.method === "POST" && url.pathname === "/api/runs") {
+      saving = true
+      return json({ status: "running", id: "run-1" }, 202)
+    }
+    if (request.method === "POST" && url.pathname === "/api/runs/run-1/continue") {
+      return json({ status: "saved", rank: 1, score: 200 }, 201)
+    }
+    if (!saving) return json({ scores })
+    return new Promise(() => {})
+  })
+
+  let nextRun = () => {}
+  function Board() {
+    const [current, setCurrent] = useState({ ...run, score: 200 })
+    nextRun = () => setCurrent({ ...run, seed: 2, score: 1 })
+    return <Leaderboard game="snake" run={current} />
+  }
+
+  const screen = await render(<Board />)
+  await expect.element(screen.getByText("9. R9")).toBeVisible()
+  await userEvent.fill(screen.getByRole("textbox", { name: "Initials" }), "Ada")
+  await screen.getByRole("button", { name: "Submit" }).click()
+  await expect.element(screen.getByText("1. ADA")).toBeVisible()
+  await expect.element(screen.getByText("10. R9")).toBeVisible()
+  nextRun()
+  await expect.poll(() => screen.getByText("Saved at rank 1.").elements().length).toBe(0)
+  expect(screen.getByRole("textbox", { name: "Initials" }).elements()).toHaveLength(0)
+})
+
+test("keeps both saved rows when a later refresh also fails", async () => {
+  let saving = false
+  let continued = 0
+  stub((request) => {
+    const url = new URL(request.url)
+    if (request.method === "POST" && url.pathname === "/api/runs") {
+      saving = true
+      return json({ status: "running", id: "run-1" }, 202)
+    }
+    if (request.method === "POST" && url.pathname.endsWith("/continue")) {
+      continued += 1
+      const score = continued === 1 ? 12 : 30
+      return json({ status: "saved", rank: 1, score }, 201)
+    }
+    if (!saving) return json({ scores: [{ id: 2, name: "Bea", score: 4, level: 1 }] })
+    return new Response("<html></html>", { headers: { "content-type": "text/html" } })
+  })
+
+  let nextRun = () => {}
+  function Board() {
+    const [current, setCurrent] = useState(run)
+    nextRun = () => setCurrent({ ...run, seed: 2, score: 30 })
+    return <Leaderboard game="snake" run={current} />
+  }
+
+  const screen = await render(<Board />)
+  await userEvent.fill(screen.getByRole("textbox", { name: "Initials" }), "Ada")
+  await screen.getByRole("button", { name: "Submit" }).click()
+  await expect.element(screen.getByText("1. ADA")).toBeVisible()
+  await expect.element(screen.getByText("2. Bea")).toBeVisible()
+  nextRun()
+  await userEvent.fill(screen.getByRole("textbox", { name: "Initials" }), "Bob")
+  await screen.getByRole("button", { name: "Submit" }).click()
+  await expect.element(screen.getByText("1. BOB")).toBeVisible()
+  await expect.element(screen.getByText("2. ADA")).toBeVisible()
+  await expect.element(screen.getByText("3. Bea")).toBeVisible()
+})
+
+test("ignores scores that arrive after leaving the game", async () => {
+  let releaseSnake: ((response: Response) => void) | undefined
+  stub((request) => {
+    const game = new URL(request.url).searchParams.get("game")
+    if (game === "tetris") return json({ scores: [{ id: 1, name: "Bea", score: 4, level: 1 }] })
+    return new Promise((resolve) => {
+      releaseSnake = resolve
+    })
+  })
+
+  function Board() {
+    const [current, setCurrent] = useState<"snake" | "tetris">("snake")
+    return (
+      <>
+        <button type="button" onClick={() => setCurrent("tetris")}>
+          Switch game
+        </button>
+        <Leaderboard game={current} run={null} />
+      </>
+    )
+  }
+
+  const screen = await render(<Board />)
+  await screen.getByRole("button", { name: "Switch game" }).click()
+  await expect.element(screen.getByText("1. Bea")).toBeVisible()
+  releaseSnake?.(json({ scores: [{ id: 2, name: "Ada", score: 9, level: 3 }] }))
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  await expect.element(screen.getByText("1. Bea")).toBeVisible()
+  expect(screen.getByText("Ada").elements()).toHaveLength(0)
+})
+
 test("keeps the loaded scores when a submission cannot be checked", async () => {
   stub((request) => {
     if (request.method === "POST") return json({ error: "body" }, 400)

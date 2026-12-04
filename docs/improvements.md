@@ -14,56 +14,10 @@ Each row is its own pull request.
 
 | PR | Item | Size | Why this order |
 | --- | --- | --- | --- |
-| 2 | [Keyboard on the production build](#pr-2-keyboard-on-the-production-build) | Small | Lands before the shared loop, so that refactor has a production-build check. |
-| 3 | [Leaderboard list](#pr-3-leaderboard-list) | Medium | The only form and the only network call in the UI. Independent of the others. |
-| 4 | [Shared game loop](#pr-4-shared-game-loop) | Large | After PR 2. Snake, Tetris, Pang, and Arkanoid keep their own actions. |
+| 4 | [Shared game loop](#pr-4-shared-game-loop) | Large | Snake, Tetris, Pang, and Arkanoid keep their own actions. The production keyboard check is already in [`e2e/keyboard.spec.ts`](../e2e/keyboard.spec.ts). |
 | 5 | [README clip](#pr-5-readme-clip) | Small | Last, so the shelf sentence is on screen. |
 
 The remaining PRs leave the screenshots alone.
-
----
-
-## PR 2. Keyboard on the production build
-
-**Problem.** Snake's component test presses the arrows and reads the heading from the board label. Playwright never sends a key. [`e2e/leaderboard.spec.ts`](../e2e/leaderboard.spec.ts) starts Snake from the on-screen button and watches `data-head`, which moves on a tick with no input. The README already says axe does not check that a game is playable by keyboard.
-
-Add one test in `e2e/`, against the production preview, for Snake:
-
-1. Open `/games/snake`.
-2. Focus the page body, so the key is not typed into a field. The initials dialog is closed on a fresh visit.
-3. Press `ArrowUp`. From the ready state this starts the game and turns the snake. The default level is fine.
-4. Wait until the board's accessible name matches `/heading up/`. The name is built in [`src/games/snake/Screen.tsx`](../src/games/snake/Screen.tsx).
-
-That assertion fails if the key is ignored, and it passes only after the snake has turned. A tick alone leaves the heading at `right`.
-
-Leave the component tests as they are. One game is enough: the same key path is what the shared loop will sit under.
-
-**Done when**
-
-- [ ] `pnpm test:e2e` sends `ArrowUp` to Snake on the production build and sees `heading up`.
-- [ ] The test does not click Start or the keypad.
-
----
-
-## PR 3. Leaderboard list
-
-**Problem.** [`src/components/Leaderboard.tsx`](../src/components/Leaderboard.tsx) loads the list in `useEffect` with an ignore flag, then renders "Loading scores…". After a save it waits for a second `fetchScores` before the new row appears. This is the file a reviewer opens, because it is the only form.
-
-The list suspends. Keep `fetchScores` returning `{ status: "unavailable" }` for a non-JSON response. `pnpm preview` and [`e2e/leaderboard.spec.ts`](../e2e/leaderboard.spec.ts) depend on that: the panel says "Leaderboard unavailable" and Snake still plays. A rejected request is a resolved value, so this does not need an error boundary.
-
-- Hold the in-flight request as a promise keyed by game and a retry count. "Try again" replaces that promise.
-- A child reads it with `use()`. While it is pending, a `<Suspense>` fallback inside `Leaderboard` shows the current "Loading scores…" line. The game page's own `Suspense` stays wrapped around the lazy game only.
-- Add no `<ViewTransition>` around the list. The game is already inside one, and a second boundary would slide the board when the scores arrive.
-- The component that has read the scores owns the list and `useOptimistic`. On `{ status: "saved", rank, score }`, insert the submitted name, level, and score at that rank before the follow-up GET resolves. When the GET succeeds, show the server rows. When it fails, keep the inserted row and the "Saved at rank N." notice.
-
-[`src/components/Leaderboard.test.tsx`](../src/components/Leaderboard.test.tsx) already covers the list, the unavailable state, and a saved rank. Add one case: the follow-up GET stays pending, and the submitted name is visible with its rank.
-
-**Done when**
-
-- [ ] The first load and "Try again" show "Loading scores…" from a Suspense fallback.
-- [ ] A non-JSON response still shows "Leaderboard unavailable", and the Snake end-to-end test passes.
-- [ ] A component test sees the saved name while the follow-up GET has not returned.
-- [ ] The game board does not play its enter animation when the scores arrive.
 
 ---
 
@@ -86,7 +40,7 @@ Start with Snake, then switch the other three in the same pull request. The exis
 
 - [ ] The four hooks subscribe through the shared hook. Each game still decides what a key and a tick mean.
 - [ ] `src/games/{snake,tetris,pang,arkanoid}/*.test.tsx` pass unedited.
-- [ ] The PR 2 end-to-end test still sees `heading up`.
+- [ ] [`e2e/keyboard.spec.ts`](../e2e/keyboard.spec.ts) still sees `heading up`.
 - [ ] A Tetris run with `tetris:gravity-ms` set is still not submitted.
 
 ---
