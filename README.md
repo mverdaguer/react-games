@@ -6,6 +6,8 @@ A small single-page app for playing web games in the browser. A sidebar lists th
 
 Live demo: [games.mverdaguer.workers.dev](https://games.mverdaguer.workers.dev)
 
+![Tour of the shelf, Tetris, and Pang](docs/screenshots/tour.gif)
+
 ![The arcade shelf](docs/screenshots/home-light.png#gh-light-mode-only)
 ![The arcade shelf](docs/screenshots/home-dark.png#gh-dark-mode-only)
 
@@ -92,12 +94,13 @@ pnpm test        # run unit and component tests once
 pnpm test:watch  # run unit and component tests in watch mode
 pnpm test:e2e    # run Playwright against the production preview
 pnpm screenshots # rebuild the README images
+pnpm record      # record the README tour (separate from the tests)
 pnpm bench       # time one replay chunk of Snake, Tetris, Pang, and Arkanoid
 ```
 
 ## Tests
 
-`src/**/*.test.ts` runs in Node. `src/**/*.test.tsx` runs in Vitest Browser Mode. `e2e/*.spec.ts` runs in Playwright. `pnpm screenshots` is a separate Playwright run and does not run with the end-to-end tests.
+`src/**/*.test.ts` runs in Node. `src/**/*.test.tsx` runs in Vitest Browser Mode. `e2e/*.spec.ts` runs in Playwright. `pnpm screenshots` and `pnpm record` are separate Playwright runs and do not run with the end-to-end tests.
 
 Install Chromium once before the end-to-end tests or the screenshots:
 
