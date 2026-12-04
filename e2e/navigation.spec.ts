@@ -6,10 +6,18 @@ test("home lists the games and opens Tic-Tac-Toe", async ({ page }) => {
   await expect(main.getByRole("link", { name: "Tic-Tac-Toe" })).toBeVisible()
   await expect(main.getByRole("link", { name: "Memory Match" })).toBeVisible()
   await expect(main.getByRole("link", { name: "Minesweeper" })).toBeVisible()
-  await expect(main.getByRole("link", { name: "Snake" })).toBeVisible()
-  await expect(main.getByRole("link", { name: "Tetris" })).toBeVisible()
-  await expect(main.getByRole("link", { name: "Pang" })).toBeVisible()
-  await expect(main.getByRole("link", { name: "Arkanoid" })).toBeVisible()
+  await expect(main.getByRole("link", { name: /^Snake Eat/ })).toBeVisible()
+  await expect(main.getByRole("link", { name: /^Tetris/ })).toBeVisible()
+  await expect(main.getByRole("link", { name: /^Pang/ })).toBeVisible()
+  await expect(main.getByRole("link", { name: /^Arkanoid/ })).toBeVisible()
+  const replay = main.getByRole("link", {
+    name: "Snake, Tetris, Pang, and Arkanoid send the seed and the inputs, and the server stores a score only after replaying that log.",
+  })
+  await expect(replay).toBeVisible()
+  await expect(replay).toHaveAttribute(
+    "href",
+    "https://github.com/mverdaguer/react-games#architecture",
+  )
 
   await main.getByRole("link", { name: "Tic-Tac-Toe" }).click()
   await expect(page).toHaveURL(/\/games\/tic-tac-toe$/)

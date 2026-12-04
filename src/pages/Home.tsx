@@ -32,6 +32,17 @@ export function Home() {
             has its own address, so a link and the back button both land in the
             right place.
           </p>
+          <p className="max-w-lg text-pretty text-muted-foreground">
+            <a
+              href="https://github.com/mverdaguer/react-games#architecture"
+              target="_blank"
+              rel="noreferrer noopener"
+              className="underline underline-offset-3 hover:text-foreground"
+            >
+              Snake, Tetris, Pang, and Arkanoid send the seed and the inputs,
+              and the server stores a score only after replaying that log.
+            </a>
+          </p>
         </section>
         <section className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-4">
           {games.map((game) => (
