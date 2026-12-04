@@ -14,29 +14,12 @@ Each row is its own pull request.
 
 | PR | Item | Size | Why this order |
 | --- | --- | --- | --- |
-| 1 | [Shelf line](#pr-1-shelf-line) | Small | The live site is what a reviewer opens first. No other PR depends on it. |
 | 2 | [Keyboard on the production build](#pr-2-keyboard-on-the-production-build) | Small | Lands before the shared loop, so that refactor has a production-build check. |
 | 3 | [Leaderboard list](#pr-3-leaderboard-list) | Medium | The only form and the only network call in the UI. Independent of the others. |
 | 4 | [Shared game loop](#pr-4-shared-game-loop) | Large | After PR 2. Snake, Tetris, Pang, and Arkanoid keep their own actions. |
 | 5 | [README clip](#pr-5-readme-clip) | Small | Last, so the shelf sentence is on screen. |
 
-PR 1 regenerates `docs/screenshots/home-light.png`, `docs/screenshots/home-dark.png`, and `public/og.png`, because those shots include the shelf paragraph. The other PRs leave the screenshots alone.
-
----
-
-## PR 1. Shelf line
-
-**Problem.** The shelf says "A small shelf of games, ready to play." The sidebar footer is the version and a link to the repository root. The replay check, the code-split routes, and the tests are described in the README and nowhere on the page a reviewer opens.
-
-Keep the heading. [`scripts/screenshots/readme.spec.ts`](../scripts/screenshots/readme.spec.ts) waits for it, and the page should still read as a shelf. Add one sentence under the existing paragraph in [`src/pages/Home.tsx`](../src/pages/Home.tsx): Snake, Tetris, Pang, and Arkanoid send the seed and the inputs, and the server stores a score only after replaying that log. Link the sentence to `https://github.com/mverdaguer/react-games#architecture`.
-
-[`e2e/navigation.spec.ts`](../e2e/navigation.spec.ts) already checks that the game links are present. Extend the home test so the new sentence's link is visible. Then run `pnpm screenshots` and commit the three home images.
-
-**Done when**
-
-- [ ] The heading is unchanged. One new sentence names the replay check and links to the Architecture section.
-- [ ] The home end-to-end test finds that link.
-- [ ] `home-light.png`, `home-dark.png`, and `public/og.png` show the new sentence.
+The remaining PRs leave the screenshots alone.
 
 ---
 
