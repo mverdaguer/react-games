@@ -14,34 +14,9 @@ Each row is its own pull request.
 
 | PR | Item | Size | Why this order |
 | --- | --- | --- | --- |
-| 4 | [Shared game loop](#pr-4-shared-game-loop) | Large | Snake, Tetris, Pang, and Arkanoid keep their own actions. The production keyboard check is already in [`e2e/keyboard.spec.ts`](../e2e/keyboard.spec.ts). |
 | 5 | [README clip](#pr-5-readme-clip) | Small | Last, so the shelf sentence is on screen. |
 
 The remaining PRs leave the screenshots alone.
-
----
-
-## PR 4. Shared game loop
-
-**Problem.** Snake, Tetris, Pang, and Arkanoid each own a hook that repeats the same machine: `newSeed`, `isFieldTarget`, `isActivationTarget`, a tick interval while `status === "playing"`, tick counting through `pastTickLimit`, and the `blur` plus `visibilitychange` pause. The rules and the actions differ, and they should stay in each game.
-
-Add one hook under `src/games/shared/`, used by the four `use*Game` hooks. It takes the playing flag, the interval, `onTick`, `onAutoPause`, `onKeyDown`, and an optional `onKeyUp`. It subscribes to the window, clears the interval and the listeners on cleanup, and leaves the event interpretation to the caller. Move `isFieldTarget` and `isActivationTarget` next to it. Snake and Tetris keep `isPrimaryKey` if the two copies are not the same check.
-
-What stays in the game hook:
-
-- Actions. Snake keeps `steer`. Tetris keeps DAS, `holdStart`, `holdEnd`, `rotate`, `onDrag`, and `onScreenTap`. Pang and Arkanoid keep theirs.
-- Settings, sound, and the best-score write.
-- Tetris keeps `installedGravity`, the `tetris:gravity-ms` key, and `customSpeed`. A run with that key stays unranked.
-- Tetris calls `releaseHolds` from its own `onAutoPause` before it pauses.
-
-Start with Snake, then switch the other three in the same pull request. The existing `*.test.tsx` files pass without edits. A test that has to change is a behavior change, and it stops the extraction.
-
-**Done when**
-
-- [ ] The four hooks subscribe through the shared hook. Each game still decides what a key and a tick mean.
-- [ ] `src/games/{snake,tetris,pang,arkanoid}/*.test.tsx` pass unedited.
-- [ ] [`e2e/keyboard.spec.ts`](../e2e/keyboard.spec.ts) still sees `heading up`.
-- [ ] A Tetris run with `tetris:gravity-ms` set is still not submitted.
 
 ---
 

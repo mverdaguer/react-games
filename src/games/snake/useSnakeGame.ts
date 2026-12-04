@@ -1,5 +1,6 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react"
+import { useRef, useState } from "react"
 
+import { isActivationTarget, isFieldTarget, newSeed, useGameLoop } from "@/games/shared/game-loop"
 import { pastTickLimit, recordInput, SNAKE_DIRECTIONS, type RecordedRun } from "@/games/shared/leaderboard"
 import type { LogEntry } from "@/games/shared/replay"
 import {
@@ -20,10 +21,6 @@ import {
   saveBestScore,
   saveSettings,
 } from "@/games/snake/storage"
-
-function newSeed() {
-  return Math.floor(Math.random() * 2 ** 32)
-}
 
 type RunLog = {
   level: Level
@@ -81,20 +78,6 @@ function directionFromKey(key: string): Direction | null {
 
 function isPrimaryKey(key: string) {
   return key === " " || key === "Enter" || key === "5" || key === "p" || key === "P"
-}
-
-function isFieldTarget(target: EventTarget | null) {
-  return (
-    target instanceof HTMLElement &&
-    (target.tagName === "INPUT" ||
-      target.tagName === "TEXTAREA" ||
-      target.tagName === "SELECT" ||
-      target.isContentEditable)
-  )
-}
-
-function isActivationTarget(target: EventTarget | null) {
-  return target instanceof HTMLElement && target.closest("button, a, [role=button]") !== null
 }
 
 export function useSnakeGame() {
@@ -211,7 +194,7 @@ export function useSnakeGame() {
     setSettings(next)
   }
 
-  const onTick = useEffectEvent(() => {
+  function onTick() {
     const current = gameRef.current
     if (current.status === "playing") {
       const run = runRef.current
@@ -221,13 +204,13 @@ export function useSnakeGame() {
       }
     }
     commit(step(current))
-  })
+  }
 
-  const onAutoPause = useEffectEvent(() => {
+  function onAutoPause() {
     commit(pause(gameRef.current))
-  })
+  }
 
-  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+  function onKeyDown(event: KeyboardEvent) {
     if (event.defaultPrevented) return
     if (event.altKey || event.ctrlKey || event.metaKey) return
     if (isFieldTarget(event.target)) return
@@ -266,33 +249,15 @@ export function useSnakeGame() {
       event.preventDefault()
       pauseGame()
     }
+  }
+
+  useGameLoop({
+    playing: game.status === "playing",
+    interval: tickMs(game.level),
+    onTick,
+    onAutoPause,
+    onKeyDown,
   })
-
-  useEffect(() => {
-    if (game.status !== "playing") return
-    const id = window.setInterval(onTick, tickMs(game.level))
-    return () => window.clearInterval(id)
-  }, [game.status, game.level])
-
-  useEffect(() => {
-    function onBlur() {
-      onAutoPause()
-    }
-    function onVisibility() {
-      if (document.hidden) onAutoPause()
-    }
-    window.addEventListener("blur", onBlur)
-    document.addEventListener("visibilitychange", onVisibility)
-    return () => {
-      window.removeEventListener("blur", onBlur)
-      document.removeEventListener("visibilitychange", onVisibility)
-    }
-  }, [])
-
-  useEffect(() => {
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [])
 
   return { game, settings, bestScores, newBest, run, steer, primary, pauseGame, setLevel, toggleSound }
 }
